@@ -9,7 +9,36 @@ class LoanDao {
     return _database.query('peminjam', orderBy: 'nama COLLATE NOCASE');
   }
 
+  static final RegExp _validNamePattern = RegExp(
+    r"^[\p{L}\s.'’-]+$",
+    unicode: true,
+  );
+  static final RegExp _hasLetterPattern = RegExp(r'\p{L}', unicode: true);
+  static final RegExp _digitsOnlyPattern = RegExp(r'^[0-9]+$');
+
+  void _validateBorrowerInput({required String name, required String npm}) {
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty) {
+      throw ArgumentError('Nama wajib diisi.');
+    }
+    if (!_validNamePattern.hasMatch(trimmedName) ||
+        !_hasLetterPattern.hasMatch(trimmedName)) {
+      throw ArgumentError(
+        'Nama hanya boleh berisi huruf, spasi, titik, apostrof, atau tanda hubung.',
+      );
+    }
+
+    final trimmedNpm = npm.trim();
+    if (trimmedNpm.isEmpty) {
+      throw ArgumentError('NPM wajib diisi.');
+    }
+    if (!_digitsOnlyPattern.hasMatch(trimmedNpm)) {
+      throw ArgumentError('NPM hanya boleh berisi angka 0-9.');
+    }
+  }
+
   Future<int> insertBorrower({required String name, required String npm}) {
+    _validateBorrowerInput(name: name, npm: npm);
     return _database.insert('peminjam', {
       'nama': name.trim(),
       'npm': npm.trim(),
@@ -21,6 +50,7 @@ class LoanDao {
     required String name,
     required String npm,
   }) {
+    _validateBorrowerInput(name: name, npm: npm);
     return _database.update(
       'peminjam',
       {'nama': name.trim(), 'npm': npm.trim()},

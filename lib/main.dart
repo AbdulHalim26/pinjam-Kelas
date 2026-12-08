@@ -1,5 +1,8 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'core/theme/app_theme.dart';
+import 'core/widgets/ui_components.dart';
 import 'data/app_database.dart';
 import 'data/loan_dao.dart';
 import 'features/inventory/category_page.dart';
@@ -19,12 +22,9 @@ class PinjemKelasApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'PinjemKelas',
+      title: 'PinjamKelas',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
-        useMaterial3: true,
-      ),
+      theme: AppTheme.light(),
       home: const HomeNavigationPage(),
     );
   }
@@ -62,26 +62,12 @@ class _HomeNavigationPageState extends State<HomeNavigationPage> {
         }
         if (snapshot.hasError) {
           return Scaffold(
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Gagal membuka database: ${snapshot.error}',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: () {
-                        setState(() => _loanDao = _createLoanDao());
-                      },
-                      child: const Text('Coba lagi'),
-                    ),
-                  ],
-                ),
-              ),
+            body: ErrorStateView(
+              message: 'Gagal membuka database: ${snapshot.error}',
+              retryLabel: 'Coba lagi',
+              onRetry: () {
+                setState(() => _loanDao = _createLoanDao());
+              },
             ),
           );
         }
@@ -98,46 +84,64 @@ class _HomeNavigationPageState extends State<HomeNavigationPage> {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final Widget currentPage = switch (_selectedIndex) {
-      0 => const InventoryPage(),
-      1 => const CategoryPage(),
-      _ => _buildLoanPage(),
+      0 => const InventoryPage(key: ValueKey('tab_inventory')),
+      1 => const CategoryPage(key: ValueKey('tab_category')),
+      _ => KeyedSubtree(
+          key: ValueKey('tab_loan_$_selectedIndex'),
+          child: _buildLoanPage(),
+        ),
     };
 
     return Scaffold(
-      body: currentPage,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() => _selectedIndex = index);
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined),
-            selectedIcon: Icon(Icons.inventory_2),
-            label: 'Inventaris',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.category_outlined),
-            selectedIcon: Icon(Icons.category),
-            label: 'Kategori',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.people_outline),
-            selectedIcon: Icon(Icons.people),
-            label: 'Peminjam',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.assignment_outlined),
-            selectedIcon: Icon(Icons.assignment),
-            label: 'Pinjam',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.history_outlined),
-            selectedIcon: Icon(Icons.history),
-            label: 'Riwayat',
-          ),
-        ],
+      body: AnimatedSwitcher(
+        duration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        child: currentPage,
+      ),
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: AppColors.cardBorder)),
+        ),
+        child: NavigationBar(
+          selectedIndex: _selectedIndex,
+          onDestinationSelected: (index) {
+            if (index == _selectedIndex) return;
+            HapticFeedback.selectionClick();
+            setState(() => _selectedIndex = index);
+          },
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.inventory_2_outlined),
+              selectedIcon: Icon(Icons.inventory_2),
+              label: 'Inventaris',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.category_outlined),
+              selectedIcon: Icon(Icons.category),
+              label: 'Kategori',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.people_outline),
+              selectedIcon: Icon(Icons.people),
+              label: 'Peminjam',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.assignment_outlined),
+              selectedIcon: Icon(Icons.assignment),
+              label: 'Pinjam',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.history_outlined),
+              selectedIcon: Icon(Icons.history),
+              label: 'Riwayat',
+            ),
+          ],
+        ),
       ),
     );
   }

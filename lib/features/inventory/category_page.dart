@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/ui_components.dart';
 import '../../data/inventory_dao.dart';
 
 class CategoryPage extends StatefulWidget {
@@ -64,14 +65,11 @@ class _CategoryPageState extends State<CategoryPage> {
     if (saved == true) {
       await _loadCategories();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isEdit
-                ? 'Kategori berhasil diperbarui.'
-                : 'Kategori berhasil ditambahkan.',
-          ),
-        ),
+      showFeedbackSnackBar(
+        context,
+        isEdit
+            ? 'Kategori berhasil diperbarui.'
+            : 'Kategori berhasil ditambahkan.',
       );
     }
   }
@@ -109,14 +107,10 @@ class _CategoryPageState extends State<CategoryPage> {
       if (!mounted) return;
       await _loadCategories();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Kategori berhasil dihapus.')),
-      );
+      showFeedbackSnackBar(context, 'Kategori berhasil dihapus.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
+      showFeedbackSnackBar(context, e.toString(), isError: true);
     }
   }
 
@@ -142,52 +136,18 @@ class _CategoryPageState extends State<CategoryPage> {
     }
 
     if (_errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(_errorMessage!, textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: _loadCategories,
-                child: const Text('Coba Lagi'),
-              ),
-            ],
-          ),
-        ),
+      return ErrorStateView(
+        message: _errorMessage!,
+        onRetry: _loadCategories,
       );
     }
 
     if (_categories.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.category_outlined,
-                size: 64,
-                color: Theme.of(context).colorScheme.outline,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Belum ada kategori',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Tambahkan kategori terlebih dahulu agar barang dapat dikelompokkan.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-              ),
-            ],
-          ),
-        ),
+      return const EmptyStateView(
+        icon: Icons.category_outlined,
+        title: 'Belum ada kategori',
+        subtitle:
+            'Tambahkan kategori terlebih dahulu agar barang dapat dikelompokkan.',
       );
     }
 
@@ -199,36 +159,41 @@ class _CategoryPageState extends State<CategoryPage> {
         separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (context, index) {
           final kategori = _categories[index];
-          return Card(
-            child: ListTile(
-              leading: CircleAvatar(
-                child: Icon(
-                  Icons.category,
-                  color: Theme.of(context).colorScheme.primary,
+          return AnimatedEntrance(
+            child: Card(
+              child: ListTile(
+                leading: CircleAvatar(
+                  backgroundColor:
+                      Theme.of(context).colorScheme.primaryContainer,
+                  child: Icon(
+                    Icons.category_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                 ),
-              ),
-              title: Text(
-                kategori.nama,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              subtitle: Text('${kategori.jumlahBarang} barang'),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    tooltip: 'Edit kategori',
-                    icon: const Icon(Icons.edit_outlined),
-                    onPressed: () => _showCategoryFormDialog(existing: kategori),
-                  ),
-                  IconButton(
-                    tooltip: 'Hapus kategori',
-                    icon: Icon(
-                      Icons.delete_outline,
-                      color: Theme.of(context).colorScheme.error,
+                title: Text(
+                  kategori.nama,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text('${kategori.jumlahBarang} barang'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Edit kategori',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () =>
+                          _showCategoryFormDialog(existing: kategori),
                     ),
-                    onPressed: () => _confirmDeleteCategory(kategori),
-                  ),
-                ],
+                    IconButton(
+                      tooltip: 'Hapus kategori',
+                      icon: Icon(
+                        Icons.delete_outline,
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                      onPressed: () => _confirmDeleteCategory(kategori),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -275,6 +240,14 @@ class _CategoryFormDialogState extends State<_CategoryFormDialog> {
     if (_isSubmitting) return;
     if (!_formKey.currentState!.validate()) return;
 
+    final trimmed = _controller.text.trim();
+    if (_isEdit && trimmed == widget.existing!.nama.trim()) {
+      setState(() {
+        _errorText = 'Tidak ada perubahan untuk disimpan.';
+      });
+      return;
+    }
+
     setState(() {
       _isSubmitting = true;
       _errorText = null;
@@ -282,9 +255,9 @@ class _CategoryFormDialogState extends State<_CategoryFormDialog> {
 
     try {
       if (_isEdit) {
-        await widget.dao.updateKategori(widget.existing!.id!, _controller.text);
+        await widget.dao.updateKategori(widget.existing!.id!, trimmed);
       } else {
-        await widget.dao.insertKategori(_controller.text);
+        await widget.dao.insertKategori(trimmed);
       }
       if (!mounted) return;
       Navigator.of(context).pop(true);
@@ -301,41 +274,48 @@ class _CategoryFormDialogState extends State<_CategoryFormDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(_isEdit ? 'Edit Kategori' : 'Tambah Kategori'),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextFormField(
-              controller: _controller,
-              autofocus: true,
-              enabled: !_isSubmitting,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Nama Kategori',
-                hintText: 'Contoh: Proyektor, Kabel, Audio',
-                border: OutlineInputBorder(),
-              ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Nama kategori wajib diisi';
-                }
-                return null;
-              },
-              onFieldSubmitted: (_) => _submit(),
-            ),
-            if (_errorText != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _errorText!,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.error,
-                  fontSize: 12,
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextFormField(
+                controller: _controller,
+                autofocus: true,
+                enabled: !_isSubmitting,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Nama Kategori',
+                  hintText: 'Contoh: Proyektor, Kabel, Audio',
+                  border: OutlineInputBorder(),
                 ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Nama kategori wajib diisi';
+                  }
+                  return null;
+                },
+                onChanged: (_) {
+                  if (_errorText != null) {
+                    setState(() => _errorText = null);
+                  }
+                },
+                onFieldSubmitted: (_) => _submit(),
               ),
+              if (_errorText != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _errorText!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
       actions: [

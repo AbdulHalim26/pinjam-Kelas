@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/widgets/ui_components.dart';
 import '../../data/inventory_dao.dart';
 
 class ItemFormPage extends StatefulWidget {
@@ -92,10 +93,29 @@ class _ItemFormPageState extends State<ItemFormPage> {
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedKategoriId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilih kategori terlebih dahulu.')),
-      );
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('Pilih kategori terlebih dahulu.')),
+        );
       return;
+    }
+
+    final trimmedNama = _namaController.text.trim();
+    final trimmedKode = _kodeController.text.trim();
+
+    if (_isEdit) {
+      final existing = widget.existingBarang!;
+      if (trimmedNama == existing.nama.trim() &&
+          trimmedKode == existing.kode.trim() &&
+          _selectedKategoriId == existing.kategoriId) {
+        showFeedbackSnackBar(
+          context,
+          'Tidak ada perubahan untuk disimpan.',
+          icon: Icons.info_outline,
+        );
+        return;
+      }
     }
 
     setState(() => _isSaving = true);
@@ -103,14 +123,14 @@ class _ItemFormPageState extends State<ItemFormPage> {
       if (_isEdit) {
         await _dao.updateBarang(
           id: widget.existingBarang!.id!,
-          nama: _namaController.text,
-          kode: _kodeController.text,
+          nama: trimmedNama,
+          kode: trimmedKode,
           kategoriId: _selectedKategoriId!,
         );
       } else {
         await _dao.insertBarang(
-          nama: _namaController.text,
-          kode: _kodeController.text,
+          nama: trimmedNama,
+          kode: trimmedKode,
           kategoriId: _selectedKategoriId!,
         );
       }
@@ -208,15 +228,33 @@ class _ItemFormPageState extends State<ItemFormPage> {
                             child: DropdownButtonFormField<int>(
                               key: ValueKey(_selectedKategoriId),
                               initialValue: _selectedKategoriId,
+                              isExpanded: true,
                               decoration: const InputDecoration(
                                 labelText: 'Kategori',
                                 border: OutlineInputBorder(),
                               ),
+                              selectedItemBuilder: (context) => _categories
+                                  .map(
+                                    (kategori) => Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        kategori.nama,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        softWrap: false,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
                               items: _categories
                                   .map(
                                     (kategori) => DropdownMenuItem<int>(
                                       value: kategori.id,
-                                      child: Text(kategori.nama),
+                                      child: Text(
+                                        kategori.nama,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
                                   )
                                   .toList(),
@@ -310,41 +348,43 @@ class _QuickCategoryDialogState extends State<_QuickCategoryDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Tambah Kategori Baru'),
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextFormField(
-              controller: _controller,
-              autofocus: true,
-              enabled: !_isSubmitting,
-              textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(
-                labelText: 'Nama Kategori',
-                hintText: 'Contoh: Proyektor',
-                border: OutlineInputBorder(),
-              ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Nama kategori wajib diisi';
-                }
-                return null;
-              },
-              onFieldSubmitted: (_) => _submit(),
-            ),
-            if (_errorText != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _errorText!,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.error,
-                  fontSize: 12,
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextFormField(
+                controller: _controller,
+                autofocus: true,
+                enabled: !_isSubmitting,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Nama Kategori',
+                  hintText: 'Contoh: Proyektor',
+                  border: OutlineInputBorder(),
                 ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Nama kategori wajib diisi';
+                  }
+                  return null;
+                },
+                onFieldSubmitted: (_) => _submit(),
               ),
+              if (_errorText != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _errorText!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
       actions: [

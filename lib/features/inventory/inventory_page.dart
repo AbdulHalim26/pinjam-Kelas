@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../core/branding/pinjam_kelas_logo.dart';
+import '../../core/theme/app_theme.dart';
+import '../../core/widgets/ui_components.dart';
 import '../../data/inventory_dao.dart';
 import 'category_page.dart';
 import 'item_form_page.dart';
@@ -93,14 +96,11 @@ class _InventoryPageState extends State<InventoryPage> {
     if (saved == true) {
       await _loadData();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            existingBarang == null
-                ? 'Barang berhasil ditambahkan.'
-                : 'Barang berhasil diperbarui.',
-          ),
-        ),
+      showFeedbackSnackBar(
+        context,
+        existingBarang == null
+            ? 'Barang berhasil ditambahkan.'
+            : 'Barang berhasil diperbarui.',
       );
     } else {
       await _loadData();
@@ -140,14 +140,10 @@ class _InventoryPageState extends State<InventoryPage> {
       if (!mounted) return;
       await _loadData();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Barang berhasil dihapus.')),
-      );
+      showFeedbackSnackBar(context, 'Barang berhasil dihapus.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
+      showFeedbackSnackBar(context, e.toString(), isError: true);
     }
   }
 
@@ -159,7 +155,18 @@ class _InventoryPageState extends State<InventoryPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Inventaris Kelas'),
+        title: const Row(
+          children: [
+            PinjamKelasLogoIcon(size: 30),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Inventaris Kelas',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: 'Kelola Kategori',
@@ -194,11 +201,10 @@ class _InventoryPageState extends State<InventoryPage> {
             ),
           ),
           if (_categories.isNotEmpty)
-            SizedBox(
-              height: 44,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
@@ -246,15 +252,15 @@ class _InventoryPageState extends State<InventoryPage> {
                 _SummaryPill(
                   label: 'Tersedia',
                   value: '$tersedia',
-                  color: Colors.green.shade100,
-                  textColor: Colors.green.shade900,
+                  color: AppColors.availableBg,
+                  textColor: AppColors.availableFg,
                 ),
                 const SizedBox(width: 8),
                 _SummaryPill(
                   label: 'Dipinjam',
                   value: '$sedangDipinjam',
-                  color: Colors.orange.shade100,
-                  textColor: Colors.orange.shade900,
+                  color: AppColors.loanedBg,
+                  textColor: AppColors.loanedFg,
                 ),
               ],
             ),
@@ -277,66 +283,30 @@ class _InventoryPageState extends State<InventoryPage> {
     }
 
     if (_errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(_errorMessage!, textAlign: TextAlign.center),
-              const SizedBox(height: 12),
-              FilledButton(
-                onPressed: _loadData,
-                child: const Text('Coba Lagi'),
-              ),
-            ],
-          ),
-        ),
+      return ErrorStateView(
+        message: _errorMessage!,
+        onRetry: _loadData,
       );
     }
 
     if (_items.isEmpty) {
       final hasFilter =
           _searchController.text.trim().isNotEmpty || _selectedCategoryId != null;
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.inventory_2_outlined,
-                size: 64,
-                color: Theme.of(context).colorScheme.outline,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                hasFilter ? 'Barang tidak ditemukan' : 'Belum ada data barang',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                hasFilter
-                    ? 'Coba ubah kata kunci pencarian atau filter kategori.'
-                    : _categories.isEmpty
-                        ? 'Mulai dengan menambahkan kategori, lalu tambahkan barang inventaris.'
-                        : 'Tekan tombol Tambah Barang untuk mencatat inventaris kelas.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-              ),
-              if (!hasFilter && _categories.isEmpty) ...[
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
-                  onPressed: _openCategoryPage,
-                  icon: const Icon(Icons.category_outlined),
-                  label: const Text('Kelola Kategori'),
-                ),
-              ],
-            ],
-          ),
-        ),
+      return EmptyStateView(
+        icon: Icons.inventory_2_outlined,
+        title: hasFilter ? 'Barang tidak ditemukan' : 'Belum ada data barang',
+        subtitle: hasFilter
+            ? 'Coba ubah kata kunci pencarian atau filter kategori.'
+            : _categories.isEmpty
+                ? 'Mulai dengan menambahkan kategori, lalu tambahkan barang inventaris.'
+                : 'Tekan tombol Tambah Barang untuk mencatat inventaris kelas.',
+        action: (!hasFilter && _categories.isEmpty)
+            ? OutlinedButton.icon(
+                onPressed: _openCategoryPage,
+                icon: const Icon(Icons.category_outlined),
+                label: const Text('Kelola Kategori'),
+              )
+            : null,
       );
     }
 
@@ -348,24 +318,28 @@ class _InventoryPageState extends State<InventoryPage> {
         separatorBuilder: (_, _) => const SizedBox(height: 8),
         itemBuilder: (context, index) {
           final barang = _items[index];
-          return Card(
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 8,
-              ),
-              title: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      barang.nama,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+          return AnimatedEntrance(
+            child: Card(
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                title: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        barang.nama,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  _StatusBadge(sedangDipinjam: barang.sedangDipinjam),
-                ],
-              ),
+                    const SizedBox(width: 8),
+                    StatusPill(
+                      label: barang.sedangDipinjam ? 'Dipinjam' : 'Tersedia',
+                      isWarning: barang.sedangDipinjam,
+                    ),
+                  ],
+                ),
               subtitle: Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Column(
@@ -418,6 +392,7 @@ class _InventoryPageState extends State<InventoryPage> {
               ),
               onTap: () => _openItemForm(existingBarang: barang),
             ),
+          ),
           );
         },
       ),
@@ -440,59 +415,39 @@ class _SummaryPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(14),
         ),
         child: Column(
           children: [
-            Text(
-              value,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: textColor,
-                    fontWeight: FontWeight.bold,
-                  ),
+            AnimatedSwitcher(
+              duration: reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 180),
+              child: Text(
+                value,
+                key: ValueKey(value),
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: textColor,
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
             ),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: textColor,
+                    fontWeight: FontWeight.w600,
                   ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({required this.sedangDipinjam});
-
-  final bool sedangDipinjam;
-
-  @override
-  Widget build(BuildContext context) {
-    final backgroundColor =
-        sedangDipinjam ? Colors.orange.shade100 : Colors.green.shade100;
-    final textColor =
-        sedangDipinjam ? Colors.orange.shade900 : Colors.green.shade900;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        sedangDipinjam ? 'Dipinjam' : 'Tersedia',
-        style: TextStyle(
-          color: textColor,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
         ),
       ),
     );

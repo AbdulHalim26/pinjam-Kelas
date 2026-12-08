@@ -1,5 +1,7 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../../core/widgets/ui_components.dart';
 import '../../data/loan_dao.dart';
 
 class BorrowersPage extends StatefulWidget {
@@ -21,6 +23,7 @@ class _BorrowersPageState extends State<BorrowersPage> {
   }
 
   Future<void> _reload() async {
+    if (!mounted) return;
     setState(() {
       _borrowers = widget.dao.getBorrowers();
     });
@@ -28,94 +31,39 @@ class _BorrowersPageState extends State<BorrowersPage> {
   }
 
   Future<void> _showBorrowerForm([Map<String, Object?>? borrower]) async {
-    final formKey = GlobalKey<FormState>();
-    final nameController = TextEditingController(
-      text: borrower?['nama'] as String? ?? '',
-    );
-    final npmController = TextEditingController(
-      text: borrower?['npm'] as String? ?? '',
-    );
-
-    final values = await showDialog<(String, String)>(
+    final isEdit = borrower != null;
+    final saved = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(borrower == null ? 'Tambah peminjam' : 'Ubah peminjam'),
-        content: Form(
-          key: formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextFormField(
-                controller: nameController,
-                decoration: const InputDecoration(labelText: 'Nama'),
-                textCapitalization: TextCapitalization.words,
-                validator: _requiredValidator,
-              ),
-              TextFormField(
-                controller: npmController,
-                decoration: const InputDecoration(labelText: 'NPM'),
-                validator: _requiredValidator,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState!.validate()) {
-                Navigator.pop(
-                  context,
-                  (nameController.text.trim(), npmController.text.trim()),
-                );
-              }
-            },
-            child: const Text('Simpan'),
-          ),
-        ],
+      builder: (_) => _BorrowerFormDialog(
+        dao: widget.dao,
+        borrower: borrower,
       ),
     );
-    nameController.dispose();
-    npmController.dispose();
-    if (values == null || !mounted) return;
 
-    try {
-      if (borrower == null) {
-        await widget.dao.insertBorrower(name: values.$1, npm: values.$2);
-      } else {
-        await widget.dao.updateBorrower(
-          id: borrower['id']! as int,
-          name: values.$1,
-          npm: values.$2,
-        );
-      }
-      await _reload();
-    } catch (error) {
-      if (mounted) _showError(error);
-    }
-  }
-
-  String? _requiredValidator(String? value) {
-    if (value == null || value.trim().isEmpty) return 'Wajib diisi';
-    return null;
+    if (!mounted || saved != true) return;
+    await _reload();
+    if (!mounted) return;
+    showFeedbackSnackBar(
+      context,
+      isEdit
+          ? 'Peminjam berhasil diperbarui.'
+          : 'Peminjam berhasil ditambahkan.',
+    );
   }
 
   Future<void> _deleteBorrower(Map<String, Object?> borrower) async {
     final shouldDelete = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Hapus peminjam?'),
         content: Text('Hapus ${borrower['nama']} dari daftar peminjam?'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(dialogContext, false),
             child: const Text('Batal'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(dialogContext, true),
             child: const Text('Hapus'),
           ),
         ],
@@ -125,15 +73,20 @@ class _BorrowersPageState extends State<BorrowersPage> {
 
     try {
       await widget.dao.deleteBorrower(borrower['id']! as int);
+      if (!mounted) return;
       await _reload();
+      if (!mounted) return;
+      showFeedbackSnackBar(context, 'Peminjam berhasil dihapus.');
     } catch (error) {
       if (mounted) _showError(error);
     }
   }
 
   void _showError(Object error) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Gagal memproses peminjam: $error')),
+    showFeedbackSnackBar(
+      context,
+      'Gagal memproses peminjam: $error',
+      isError: true,
     );
   }
 
@@ -142,6 +95,7 @@ class _BorrowersPageState extends State<BorrowersPage> {
     return Scaffold(
       appBar: AppBar(title: const Text('Data peminjam')),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'borrowers_fab',
         onPressed: _showBorrowerForm,
         icon: const Icon(Icons.person_add_alt_1),
         label: const Text('Tambah'),
@@ -153,35 +107,60 @@ class _BorrowersPageState extends State<BorrowersPage> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            return _LoadError(message: '${snapshot.error}', onRetry: _reload);
+            return ErrorStateView(
+              message: 'Gagal memuat data: ${snapshot.error}',
+              retryLabel: 'Coba lagi',
+              onRetry: _reload,
+            );
           }
 
           final borrowers = snapshot.data!;
           if (borrowers.isEmpty) {
-            return const Center(child: Text('Belum ada data peminjam.'));
+            return const EmptyStateView(
+              icon: Icons.people_outline,
+              title: 'Belum ada data peminjam.',
+              subtitle:
+                  'Tambahkan data mahasiswa atau dosen peminjam untuk memulai pencatatan.',
+            );
           }
 
           return RefreshIndicator(
             onRefresh: _reload,
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+            child: ListView.separated(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
               itemCount: borrowers.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (context, index) {
                 final borrower = borrowers[index];
-                return Card(
-                  child: ListTile(
-                    leading: const CircleAvatar(child: Icon(Icons.person)),
-                    title: Text(borrower['nama']! as String),
-                    subtitle: Text('NPM: ${borrower['npm']}'),
-                    trailing: PopupMenuButton<String>(
-                      onSelected: (action) {
-                        if (action == 'edit') _showBorrowerForm(borrower);
-                        if (action == 'delete') _deleteBorrower(borrower);
-                      },
-                      itemBuilder: (context) => const [
-                        PopupMenuItem(value: 'edit', child: Text('Ubah')),
-                        PopupMenuItem(value: 'delete', child: Text('Hapus')),
-                      ],
+                return AnimatedEntrance(
+                  child: Card(
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor:
+                            Theme.of(context).colorScheme.primaryContainer,
+                        child: Icon(
+                          Icons.person_outline,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                      title: Text(
+                        borrower['nama']! as String,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      subtitle: Text('NPM: ${borrower['npm']}'),
+                      trailing: PopupMenuButton<String>(
+                        onSelected: (action) {
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (!mounted) return;
+                            if (action == 'edit') _showBorrowerForm(borrower);
+                            if (action == 'delete') _deleteBorrower(borrower);
+                          });
+                        },
+                        itemBuilder: (context) => const [
+                          PopupMenuItem(value: 'edit', child: Text('Ubah')),
+                          PopupMenuItem(value: 'delete', child: Text('Hapus')),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -194,26 +173,189 @@ class _BorrowersPageState extends State<BorrowersPage> {
   }
 }
 
-class _LoadError extends StatelessWidget {
-  const _LoadError({required this.message, required this.onRetry});
+class _BorrowerFormDialog extends StatefulWidget {
+  const _BorrowerFormDialog({
+    required this.dao,
+    this.borrower,
+  });
 
-  final String message;
-  final Future<void> Function() onRetry;
+  final LoanDao dao;
+  final Map<String, Object?>? borrower;
+
+  @override
+  State<_BorrowerFormDialog> createState() => _BorrowerFormDialogState();
+}
+
+class _BorrowerFormDialogState extends State<_BorrowerFormDialog> {
+  static final RegExp _allowedNameChars = RegExp(
+    r"[\p{L}\s.'’-]",
+    unicode: true,
+  );
+  static final RegExp _validNamePattern = RegExp(
+    r"^[\p{L}\s.'’-]+$",
+    unicode: true,
+  );
+  static final RegExp _hasLetterPattern = RegExp(r'\p{L}', unicode: true);
+  static final RegExp _digitsOnlyPattern = RegExp(r'^[0-9]+$');
+
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameController;
+  late final TextEditingController _npmController;
+  late final String _initialName;
+  late final String _initialNpm;
+
+  bool _isSubmitting = false;
+  String? _feedbackText;
+
+  bool get _isEdit => widget.borrower != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialName = (widget.borrower?['nama'] as String? ?? '').trim();
+    _initialNpm = (widget.borrower?['npm'] as String? ?? '').trim();
+    _nameController = TextEditingController(text: _initialName);
+    _npmController = TextEditingController(text: _initialNpm);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _npmController.dispose();
+    super.dispose();
+  }
+
+  String? _validateName(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return 'Nama wajib diisi';
+    }
+    if (!_validNamePattern.hasMatch(trimmed) ||
+        !_hasLetterPattern.hasMatch(trimmed)) {
+      return 'Nama hanya boleh berisi huruf, spasi, titik, apostrof, atau tanda hubung';
+    }
+    return null;
+  }
+
+  String? _validateNpm(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return 'NPM wajib diisi';
+    }
+    if (!_digitsOnlyPattern.hasMatch(trimmed)) {
+      return 'NPM hanya boleh berisi angka 0-9';
+    }
+    return null;
+  }
+
+  void _clearFeedback() {
+    if (_feedbackText != null) {
+      setState(() => _feedbackText = null);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting) return;
+    if (!_formKey.currentState!.validate()) return;
+
+    final trimmedName = _nameController.text.trim();
+    final trimmedNpm = _npmController.text.trim();
+
+    if (_isEdit && trimmedName == _initialName && trimmedNpm == _initialNpm) {
+      setState(() {
+        _feedbackText = 'Tidak ada perubahan untuk disimpan.';
+      });
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _feedbackText = null;
+    });
+
+    try {
+      if (_isEdit) {
+        await widget.dao.updateBorrower(
+          id: widget.borrower!['id']! as int,
+          name: trimmedName,
+          npm: trimmedNpm,
+        );
+      } else {
+        await widget.dao.insertBorrower(
+          name: trimmedName,
+          npm: trimmedNpm,
+        );
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _feedbackText = 'Gagal memproses peminjam: $error';
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('Gagal memuat data: $message', textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            OutlinedButton(onPressed: onRetry, child: const Text('Coba lagi')),
-          ],
+    return AlertDialog(
+      title: Text(_isEdit ? 'Ubah peminjam' : 'Tambah peminjam'),
+      content: SingleChildScrollView(
+        child: Form(
+          key: _formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextFormField(
+                controller: _nameController,
+                enabled: !_isSubmitting,
+                decoration: const InputDecoration(labelText: 'Nama'),
+                textCapitalization: TextCapitalization.words,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(_allowedNameChars),
+                ],
+                validator: _validateName,
+                onChanged: (_) => _clearFeedback(),
+              ),
+              TextFormField(
+                controller: _npmController,
+                enabled: !_isSubmitting,
+                decoration: const InputDecoration(labelText: 'NPM'),
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                ],
+                validator: _validateNpm,
+                onChanged: (_) => _clearFeedback(),
+                onFieldSubmitted: (_) => _submit(),
+              ),
+              if (_feedbackText != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _feedbackText!,
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.error,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed:
+              _isSubmitting ? null : () => Navigator.of(context).pop(false),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: _isSubmitting ? null : _submit,
+          child: const Text('Simpan'),
+        ),
+      ],
     );
   }
 }

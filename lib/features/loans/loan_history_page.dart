@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
+import '../../core/widgets/ui_components.dart';
 import '../../data/loan_dao.dart';
 
 class LoanHistoryPage extends StatefulWidget {
@@ -48,10 +49,15 @@ class _LoanHistoryPageState extends State<LoanHistoryPage> {
     try {
       await widget.dao.returnLoan(loanId: loanId, returnedAt: returnedAt);
       await _reload();
+      if (mounted) {
+        showFeedbackSnackBar(context, 'Barang berhasil dikembalikan.');
+      }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal memproses pengembalian: $error')),
+        showFeedbackSnackBar(
+          context,
+          'Gagal memproses pengembalian: $error',
+          isError: true,
         );
       }
     } finally {
@@ -70,43 +76,37 @@ class _LoanHistoryPageState extends State<LoanHistoryPage> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Gagal memuat riwayat: ${snapshot.error}',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: _reload,
-                      child: const Text('Coba lagi'),
-                    ),
-                  ],
-                ),
-              ),
+            return ErrorStateView(
+              message: 'Gagal memuat riwayat: ${snapshot.error}',
+              retryLabel: 'Coba lagi',
+              onRetry: _reload,
             );
           }
 
           final loans = snapshot.data!;
           if (loans.isEmpty) {
-            return const Center(child: Text('Belum ada riwayat peminjaman.'));
+            return const EmptyStateView(
+              icon: Icons.history_rounded,
+              title: 'Belum ada riwayat peminjaman.',
+              subtitle:
+                  'Transaksi peminjaman dan pengembalian barang akan tercatat di sini.',
+            );
           }
 
           return RefreshIndicator(
             onRefresh: _reload,
-            child: ListView.builder(
+            child: ListView.separated(
               padding: const EdgeInsets.all(16),
               itemCount: loans.length,
-              itemBuilder: (context, index) => _LoanCard(
-                loan: loans[index],
-                isReturning: _returningLoanIds.contains(
-                  loans[index]['id']! as int,
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
+              itemBuilder: (context, index) => AnimatedEntrance(
+                child: _LoanCard(
+                  loan: loans[index],
+                  isReturning: _returningLoanIds.contains(
+                    loans[index]['id']! as int,
+                  ),
+                  onReturn: () => _returnLoan(loans[index]),
                 ),
-                onReturn: () => _returnLoan(loans[index]),
               ),
             ),
           );
@@ -130,8 +130,10 @@ class _LoanCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final returnedAt = loan['tanggal_kembali'] as String?;
+    final isActive = returnedAt == null;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -142,14 +144,21 @@ class _LoanCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     loan['barang_nama']! as String,
-                    style: Theme.of(context).textTheme.titleMedium,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                   ),
                 ),
-                Chip(
-                  label: Text(returnedAt == null ? 'Dipinjam' : 'Kembali'),
-                  avatar: Icon(
-                    returnedAt == null ? Icons.pending_outlined : Icons.check,
-                    size: 18,
+                const SizedBox(width: 8),
+                AnimatedSwitcher(
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
+                  child: StatusPill(
+                    key: ValueKey(isActive),
+                    label: isActive ? 'Dipinjam' : 'Kembali',
+                    isWarning: isActive,
+                    icon: isActive ? Icons.pending_outlined : Icons.check,
                   ),
                 ),
               ],
